@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Miner Demo Dashboard</title>
+  <style>
+    body{font-family:system-ui,Arial; margin:0; background:#0b1020; color:#eef1ff;}
+    .wrap{max-width:920px; margin:24px auto; padding:0 14px;}
+    h1{margin:10px 0 2px; letter-spacing:.2px;}
+    p{margin:0 0 14px; opacity:.9}
+    .card{background:#121a38; border:1px solid rgba(255,255,255,.12); border-radius:14px;
+          padding:14px; box-shadow:0 14px 60px rgba(0,0,0,.35);}
+    .grid{display:grid; grid-template-columns: 1fr 1fr; gap:10px;}
+    .k{font-size:12px; opacity:.85} .v{font-weight:700; font-size:18px;}
+    table{width:100%; border-collapse:collapse; margin-top:10px;}
+    th,td{border-bottom:1px solid rgba(255,255,255,.12); padding:8px 6px; text-align:left;}
+    th{opacity:.9; font-size:13px;}
+    .tag{display:inline-block; padding:2px 8px; border:1px solid rgba(255,255,255,.22);
+         border-radius:999px; font-size:12px; opacity:.9;}
+    .muted{opacity:.75; font-size:13px;}
+    button{border:0; border-radius:10px; padding:8px 10px; cursor:pointer;
+           background:#7c5cff; color:#fff; font-weight:700;}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Miner Demo Dashboard</h1>
+    <p class="muted">Sumber data: Issues berlabel <b>share</b> di repo GitHub (demo). Untuk update cepat, klik Refresh.</p>
+
+    <div class="card">
+      <div class="grid">
+        <div><div class="k">Repo</div><div class="v" id="repo">OWNER/REPO</div></div>
+        <div><div class="k">Total shares (issue)</div><div class="v" id="count">—</div></div>
+      </div>
+      <div style="margin-top:10px;">
+        <button id="btn">Refresh</button>
+      </div>
+
+      <table aria-label="Tabel poin worker">
+        <thead>
+          <tr><th>Worker</th><th>Total Points</th><th>Terakhir update</th></tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const OWNER = "fian565656-blip"; // ganti
+    const REPO  = "miner-demo";  // ganti
+    document.getElementById("repo").textContent = `${OWNER}/${REPO}`;
+
+    async function load() {
+      const url = `https://api.github.com/repos/${OWNER}/${REPO}/issues?labels=share&state=open&per_page=100`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`GitHub API error: ${res.status}`);
+      const issues = await res.json();
+
+      const byWorker = {};
+      for (const is of issues) {
+        const body = (is.body || "").toLowerCase();
+        let points = 0;
+        let worker = "unknown";
+        for (const line of (is.body || "").split(/\r?\n/)) {
+          if (line.startsWith("points:")) points = parseInt(line.split(":")[1].trim() || "0", 10) || 0;
+          if (line.startsWith("worker:")) worker = line.split(":")[1].trim() || "unknown";
+        }
+        if (!byWorker[worker]) byWorker[worker] = {points:0, updated:is.updated_at};
+        byWorker[worker].points += points;
+        if (is.updated_at > byWorker[worker].updated) byWorker[worker].updated = is.updated_at;
+      }
+
+      document.getElementById("count").textContent = String(issues.length);
+      const tbody = document.getElementById("tbody");
+      tbody.innerHTML = "";
+      Object.entries(byWorker)
+        .sort((a,b)=> b[1].points - a[1].points)
+        .forEach(([w, info])=>{
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><span class="tag">${w}</span></td>
+            <td>${info.points}</td>
+            <td class="muted">${new Date(info.updated).toLocaleString("id-ID")}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+    }
+
+    document.getElementById("btn").addEventListener("click", () => load().catch(e => alert(e.message)));
+    load().catch(e => alert(e.message));
+  </script>
+</body>
+</html>
